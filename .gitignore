@@ -1,5 +1,5 @@
 # Daily memory logs contain private email summaries — never commit
-memory/*.md
+agent/memory/*.md
 
 # Gmail sync state changes on every email — do not commit
-state/gmail.json
+agent/state/gmail.json

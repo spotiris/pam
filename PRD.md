@@ -524,7 +524,7 @@ Notion is used for three databases only: Projects, Tasks, and Email Cache. All t
 
 ## 10. OpenClaw Configuration Reference
 
-Key sections of `~/.openclaw/openclaw.json` (non-exhaustive; secrets must be set via `openclaw secrets`, not inline):
+Pam is registered in `~/.openclaw/openclaw.json` as an agent with the `pam-d2` workspace. Key sections (non-exhaustive; secrets must be set via `openclaw secrets`, not inline):
 
 ```json5
 {
@@ -534,7 +534,7 @@ Key sections of `~/.openclaw/openclaw.json` (non-exhaustive; secrets must be set
         id: "pam",
         default: true,
         name: "Pam",
-        workspace: "~/src/pam-d2",
+        workspace: "~/src/pam-d2/agent",
         model: {
           primary: "anthropic/claude-opus-4-6",
           fallbacks: ["anthropic/claude-sonnet-4-6"]
@@ -617,48 +617,53 @@ Key sections of `~/.openclaw/openclaw.json` (non-exhaustive; secrets must be set
 
 ## 11. Repository Structure
 
-The `pam-d2` repository IS Pam's OpenClaw workspace. It is checked out at `~/src/pam-d2` and pointed to by `agents.defaults.workspace` in `openclaw.json`.
+The `pam-d2` repository has two distinct areas:
+
+- **Root level** — project files for humans and tooling (`PRD.md`, `CLAUDE.md`, `.gitignore`).
+- **`agent/`** — Pam's OpenClaw workspace. OpenClaw is configured to use this subdirectory as the workspace root (`~/src/pam-d2/agent`). All files here are injected into Pam's model context at runtime.
 
 ```
 pam-d2/
-├── PRD.md                        # This document
+├── PRD.md                            # This document
+├── CLAUDE.md                         # Claude Code guidance
+├── README.md
+├── .gitignore
 │
-├── AGENTS.md                     # Core operational rules for Pam
-├── SOUL.md                       # Pam's persona, values, and boundaries
-├── IDENTITY.md                   # name: Pam, emoji: 📋
-├── USER.md                       # User profile (timezone, preferences, contacts)
-├── TOOLS.md                      # Usage notes for gog, notion, etc.
-├── HEARTBEAT.md                  # Periodic health check instructions
-├── BOOT.md                       # Gateway startup checklist
-├── MEMORY.md                     # Seeded long-term memory (curated)
-├── RESPONSIBILITIES.md           # Standing instructions in natural language
-│
-├── knowledge/                    # One .md file per Knowledge entry (slugified filenames)
-│   └── .gitkeep
-│
-├── memory/                       # Daily session logs (auto-generated, gitignored)
-│   └── .gitkeep
-│
-├── state/                        # Runtime state files (state/gmail.json is gitignored)
-│   └── .gitkeep
-│
-└── skills/
-    ├── REGISTRY.md               # Installed skills registry (markdown table)
-    ├── responsibility-manager/
-    │   └── SKILL.md              # Matching emails to Responsibilities
-    ├── briefing/
-    │   └── SKILL.md              # Composing and delivering briefings
-    └── knowledge-base/
-        └── SKILL.md              # Creating and querying Knowledge entries
+└── agent/                            # Pam's OpenClaw workspace root
+    ├── AGENTS.md                     # Core operational rules
+    ├── SOUL.md                       # Persona, values, and boundaries
+    ├── IDENTITY.md                   # name: Pam, emoji: 📋
+    ├── USER.md                       # User profile (fill in before first run)
+    ├── TOOLS.md                      # Tool usage conventions
+    ├── HEARTBEAT.md                  # Briefing formats and health checklists
+    ├── BOOT.md                       # Gateway startup checklist
+    ├── MEMORY.md                     # Seeded long-term memory
+    ├── RESPONSIBILITIES.md           # Standing instructions in natural language
+    │
+    ├── memory/                       # Daily session logs (gitignored *.md)
+    │   └── .gitkeep
+    │
+    ├── knowledge/                    # Knowledge entries (one .md per entry)
+    │   └── .gitkeep
+    │
+    ├── state/                        # Runtime sync state
+    │   └── .gitkeep                  # state/gmail.json is gitignored
+    │
+    └── skills/
+        ├── REGISTRY.md               # Installed skills registry
+        ├── responsibility-manager/
+        │   └── SKILL.md
+        ├── briefing/
+        │   └── SKILL.md
+        └── knowledge-base/
+            └── SKILL.md
 ```
 
-**`.gitignore` must include:**
+**`.gitignore` covers:**
 ```
-memory/*.md
-state/gmail.json
+agent/memory/*.md
+agent/state/gmail.json
 ```
-
-Daily memory logs contain potentially sensitive information (email summaries, personal context) and must not be committed to version control. Gmail sync state (`state/gmail.json`) contains runtime cursors and watch status that are environment-specific and must also be excluded.
 
 ---
 
