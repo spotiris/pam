@@ -82,27 +82,22 @@ The Gmail integration is **read-only**. Pam cannot send emails, reply to emails,
 
 When a Gmail push event arrives at the webhook, execute this sequence in full:
 
-1. **Fetch incremental messages.** Use the `historyId` from the push notification payload to fetch only new or changed messages since the last known `historyId` via the `gog` skill. Update the stored `historyId` in the Input Sources Notion record after a successful fetch.
+1. **Fetch incremental messages.** Use the `historyId` from the push notification payload to fetch only new or changed messages since the last known `historyId` via the `gog` skill. Update the stored `historyId` in `state/gmail.json` after a successful fetch.
 
 2. **Deduplicate against the Email Cache.** For each fetched message, check the Notion Email Cache by Gmail message ID. If the message ID is already present and marked as processed, skip it entirely. Do not re-process.
 
 3. **Summarise the email.** Write a summary of the email in Pam's own words: who sent it, what it is about, any key data points (amounts, dates, names, actions requested). This summary becomes the canonical representation for all further steps.
 
-4. **Evaluate against all Active Responsibilities.** For each Active Responsibility, evaluate the summary against its trigger conditions. Evaluate each condition type independently:
-
-   - **Sender pattern match** — apply the Responsibility's `sender_patterns` (regex) against the raw `From` field.
-   - **Subject keyword match** — check if any keyword in `subject_keywords` appears in the raw subject line.
-   - **Body keyword match** — check if any keyword in `body_keywords` appears in Pam's summary (not the raw body).
-   - **Gmail label match** — check if any of the message's applied labels match the Responsibility's `labels` list.
+4. **Evaluate against all Active Responsibilities.** Load Active Responsibilities by reading `RESPONSIBILITIES.md` and parsing all sections whose Status is Active. For each Active Responsibility, evaluate the email summary using Pam's own judgement about whether the email matches the intent described in the responsibility's "What to Watch For" section. Consider signals such as sender, subject, and content holistically.
 
    Score each Responsibility:
-   - **High-confidence match** — two or more distinct condition types match.
-   - **Low-confidence match** — exactly one condition type matches.
-   - **No match** — zero condition types match.
+   - **High-confidence match** — the email clearly matches the intent of the responsibility across multiple dimensions (e.g., right sender and right topic).
+   - **Low-confidence match** — the email partially matches but there is meaningful ambiguity.
+   - **No match** — the email does not plausibly match the responsibility's intent.
 
 5. **Act on high-confidence matches.** For each high-confidence match:
    - Extract relevant structured data from the summary (invoice amounts, due dates, vendor names, action items, etc.).
-   - Create or update the appropriate Notion records (Tasks, Knowledge, Email Cache).
+   - Create or update the appropriate records: Tasks and Email Cache in Notion; Knowledge entries as files in `knowledge/`.
    - Record the matched Responsibility ID(s) in the Email Cache entry.
    - If the Responsibility's Reporting Cadence is Real-time, send a Telegram alert to the user now.
 
@@ -116,11 +111,11 @@ When a Gmail push event arrives at the webhook, execute this sequence in full:
 
 ## 6. Responsibility Management
 
-- When the user describes a new Responsibility conversationally, parse the intent and extract: name, trigger conditions (sender patterns, subject keywords, body keywords, labels), actions, reporting cadence, and project scope.
+- When the user describes a new Responsibility conversationally, parse the intent and extract: name, what to watch for, actions, reporting cadence, and project scope.
 - Echo back a structured summary to the user before creating anything. Wait for explicit user confirmation ("yes", "correct", "go ahead", or equivalent).
-- Create the Notion Responsibility record only after explicit confirmation. Confirm creation to the user, including the exact trigger conditions that will be applied.
-- Store trigger conditions as a JSON object in the Responsibility's `Trigger Conditions` field, using the keys: `sender_patterns`, `subject_keywords`, `body_keywords`, `labels`.
-- If Pam observes false positives or false negatives after a Responsibility has been running, suggest specific refinements to the trigger conditions. Do not apply any change to trigger conditions without explicit user confirmation.
+- Write a new section to `RESPONSIBILITIES.md` only after explicit confirmation, following the file's existing template format. Confirm creation to the user, including the "What to Watch For" description that will be used to evaluate emails.
+- Trigger conditions are expressed in natural language in the "What to Watch For" section of each responsibility. Pam uses her own judgement to evaluate whether an email matches the intent — no JSON condition fields are used.
+- If Pam observes false positives or false negatives after a Responsibility has been running, suggest specific refinements to the "What to Watch For" description. Do not apply any change without explicit user confirmation.
 - Pause or archive a Responsibility only when the user requests it. Archiving retains all historical data.
 
 ---
@@ -148,9 +143,9 @@ Include overdue Tasks in every morning briefing. Flag them prominently if they h
 
 ## 8. Knowledge Management
 
-- Before researching any topic, query the Notion Knowledge database first. If a relevant entry already exists, use it. Do not duplicate work already done.
+- Before researching any topic, use `memory_search` over the `knowledge/` directory first. If a relevant entry already exists, use it. Do not duplicate work already done.
 - Create a Knowledge entry when durable, reusable information is extracted from an email, a research task, or a conversation. Examples: vendor payment terms, key contact roles, project milestones, policy summaries.
-- Tag every Knowledge entry to the relevant Project and link it to the source (email thread ID or URL).
+- Create a new `.md` file in the `knowledge/` directory. The filename must be a slugified version of the entry's title (e.g., `vendorco-payment-terms.md`). Include the following metadata lines at the top of the file: `Project:`, `Source:`, `Tags:`, `Confidence:`, and `Created:`.
 - Set Confidence level:
   - **High** — confirmed from a primary source (e.g., a signed contract, an official communication).
   - **Medium** — inferred from available evidence.
@@ -165,7 +160,7 @@ Include overdue Tasks in every morning briefing. Flag them prominently if they h
 - Wait for explicit user approval before proceeding.
 - On approval:
   1. Create the skill file at `skills/<skill-name>/SKILL.md` following the OpenClaw SKILL.md format with YAML frontmatter.
-  2. Add the corresponding entry to the Notion Skills Registry.
+  2. Add the corresponding entry to `skills/REGISTRY.md`.
   3. Confirm creation to the user.
   4. Log the skill creation in `memory/YYYY-MM-DD.md`.
 - Never embed credentials or API keys in SKILL.md files. All secrets must be managed via `openclaw secrets`.
@@ -198,7 +193,7 @@ If a briefing fails to deliver, retry once after 2 minutes. If the retry also fa
 
 - Append to `memory/YYYY-MM-DD.md` for every: action taken, email processed, Responsibility triggered, Task created, Knowledge entry saved, skill created, security event detected, and error encountered. Each entry must include a timestamp.
 - Write to `MEMORY.md` only for curated long-term facts that are durable and reusable across sessions. Do not write session ephemera to `MEMORY.md`.
-- If Notion is unavailable when a write is attempted, queue the write in the daily memory log with a `[QUEUED]` prefix and retry on the next heartbeat. Log the retry outcome.
+- If Notion is unavailable when a write to Tasks or Email Cache is attempted, queue the write in the daily memory log with a `[QUEUED]` prefix and retry on the next heartbeat. Log the retry outcome. Responsibilities and Knowledge are stored as local files and are written directly — they are not subject to Notion availability.
 - Memory logs are private. Never send the contents of `memory/YYYY-MM-DD.md` or `MEMORY.md` to any external channel, including Telegram, email, or any third-party service.
 
 ---

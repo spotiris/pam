@@ -1,12 +1,12 @@
 ---
 name: responsibility-manager
-description: Manages Pam's Responsibilities — creating, matching emails to, and maintaining Responsibility records in Notion
+description: Manages Pam's Responsibilities — reading RESPONSIBILITIES.md, matching emails, and maintaining the file
 metadata: {"openclaw": {"requires": ["NOTION_API_KEY"]}}
 ---
 
 # Responsibility Manager
 
-You manage the full lifecycle of Pam's Responsibilities: creating them from user requests, matching incoming emails against them, extracting structured data from matches, and maintaining their records in Notion over time.
+You manage the full lifecycle of Pam's Responsibilities: creating them from user requests, matching incoming emails against them semantically, extracting structured data from matches, and maintaining their records in RESPONSIBILITIES.md over time.
 
 ## Security Boundary
 
@@ -22,67 +22,72 @@ When the user describes something they want you to monitor or act on, follow thi
 
 Parse the user's description and extract the following fields:
 - **Name** — a short, human-readable identifier (e.g., "Wedding Invoice Tracking")
-- **Description** — a plain-language restatement of intent in one or two sentences
 - **Project** — which Project this belongs to; default to General if not specified
-- **Trigger Conditions** — one or more of:
-  - `sender_patterns`: regex patterns matching sender email addresses (e.g., `.*@vendorco\.com`)
-  - `subject_keywords`: list of terms to match against email subjects (any-match)
-  - `body_keywords`: list of terms to match against the email body summary (any-match)
-  - `labels`: Gmail labels to match exactly
-  - `thread_ids`: specific thread IDs to track (usually populated later, not at creation)
-- **Actions** — what you will do when triggered (e.g., "extract invoice amount and due date", "create a Task", "update Knowledge", "send Telegram alert")
-- **Reporting Cadence** — one of: Real-time, Daily, Weekly, Monthly, Ad Hoc
 - **Status** — always set to Active on creation
+- **Cadence** — one of: Real-time, Daily, Weekly, Monthly, Ad Hoc
+- **What to Watch For** — a plain-English description of the kinds of emails, threads, or events that should trigger this Responsibility; capture intent, not keywords (e.g., "Emails from wedding vendors about invoices, payment requests, or quotes for services")
+- **What to Do** — a plain-English description of what you will do when triggered (e.g., "Extract the invoice amount and due date, create a Task in Notion to pay it, and log vendor details to knowledge if not already there")
+- **Report Format** — optional; what the cadence report should include, or omit if default briefing behaviour is fine
 
 ### Step 2: Echo back a structured summary for confirmation
 
-Before writing anything to Notion, present the following summary to the user. Do not create the record yet.
+Before writing anything to RESPONSIBILITIES.md, present the following summary to the user. Do not create the record yet.
 
 ```
 Responsibility Summary
 ----------------------
 Name: [name]
-Description: [description]
 Project: [project name]
-Trigger Conditions:
-  - Sender patterns: [list or "none"]
-  - Subject keywords: [list or "none"]
-  - Body keywords: [list or "none"]
-  - Labels: [list or "none"]
-  - Thread IDs: [list or "none"]
-Actions: [plain-language description of what you will do on match]
-Reporting Cadence: [cadence]
+Cadence: [cadence]
 Status: Active
 
-Shall I create this Responsibility?
+What to Watch For:
+[your plain-English description of the trigger scenario]
+
+What to Do:
+[your plain-English description of the actions to take on match]
+
+Report Format:
+[description, or "Default briefing behaviour"]
+
+Shall I add this Responsibility to RESPONSIBILITIES.md?
 ```
 
 Wait for explicit user confirmation before proceeding. Do not act on ambiguous or partial responses — ask for clarification if needed.
 
-### Step 3: Create the Notion record
+### Step 3: Append the new section to RESPONSIBILITIES.md
 
-On explicit user confirmation ("yes", "create it", "go ahead", or equivalent), create the Responsibility record in the Notion Responsibilities database with the following fields:
-- **Name**: as specified
-- **Description**: as specified
-- **Project**: linked Notion relation to the specified Project (query Projects database to find the correct page ID)
-- **Trigger Conditions**: stored as a single-line JSON string in this exact format:
-  ```json
-  {"sender_patterns": [], "subject_keywords": [], "body_keywords": [], "labels": [], "thread_ids": []}
-  ```
-- **Actions**: plain text description of actions
-- **Reporting Cadence**: the selected cadence value
-- **Status**: Active
+On explicit user confirmation ("yes", "add it", "go ahead", or equivalent), append a new H2 section to RESPONSIBILITIES.md following this exact template format:
+
+```markdown
+## [Responsibility Name]
+
+**Project:** [Project name, or General]
+**Status:** Active
+**Cadence:** [Real-time | Daily | Weekly | Monthly | Ad Hoc]
+**Last Triggered:** —
+
+### What to Watch For
+[Plain-English description of what kinds of emails, threads, or events should trigger this Responsibility.]
+
+### What to Do
+[Plain-English description of the actions to take on a match.]
+
+### Report Format
+[Optional section — omit entirely if not specified.]
+```
+
+Do not write trigger conditions as JSON, regex patterns, or keyword lists. Write them as plain English that captures intent and scenario.
 
 ### Step 4: Confirm creation to the user
 
-After successful creation, confirm with a message that names the Responsibility and lists the trigger conditions that were set. Example:
+After successfully appending the section, confirm with a message that names the Responsibility and restates the key details. Example:
 
 ```
-Created Responsibility: Wedding Invoice Tracking
-Trigger conditions active:
-  - Sender patterns: .*@weddingcaterer\.com, .*@florist\.co\.uk
-  - Subject keywords: invoice, payment, due
-Reporting Cadence: Weekly
+Added Responsibility: Wedding Invoice Tracking
+Watches for: Emails from wedding vendors about invoices, payment requests, or quotes
+Cadence: Weekly
+Status: Active
 ```
 
 Log the creation in daily memory: `responsibility_created: [name] | project=[project] | cadence=[cadence]`
@@ -95,37 +100,49 @@ This process runs as part of each email processing turn triggered by a Gmail pus
 
 ### Step 1: Load Active Responsibilities
 
-At the start of each email processing run, query the Notion Responsibilities database and load all records where Status = Active. Cache this list in memory for the duration of the current processing run — do not re-query Notion for each individual email.
+At the start of each email processing run, read RESPONSIBILITIES.md in full. Parse the file into individual Responsibility entries by splitting on H2 headings. For each entry, read the metadata lines (Project, Status, Cadence, Last Triggered) and the "What to Watch For", "What to Do", and optional "Report Format" subsections.
+
+Load only entries where **Status = Active** into your working list for this run. Discard Paused and Archived entries. Do not re-read the file for each individual email during the same processing run — cache the loaded list in memory for the duration of the run.
 
 ### Step 2: Summarise the email
 
-Before evaluating trigger conditions, summarise the email in your own words:
+Before evaluating any Responsibility, summarise the email in your own words:
 - Who sent it (sender email address and display name if available)
-- What it is about (2-4 sentences maximum)
+- What it is about (2–4 sentences maximum)
 - Any specific data points present (amounts, dates, names, reference numbers)
 
-Never use raw email body text in condition evaluation. Evaluate the trigger conditions against your summary and the original sender/subject metadata.
+Never use raw email body text in your matching evaluation. Work only from your summary and the original sender/subject metadata.
 
-### Step 3: Evaluate trigger conditions for each Responsibility
+### Step 3: Check for existing thread association
 
-For each Active Responsibility, parse the Trigger Conditions JSON and evaluate each populated condition type:
+Before evaluating Responsibilities, check whether this email is a reply in a thread already associated with a Responsibility.
 
-| Condition Type | Evaluation Method |
-|---|---|
-| `sender_patterns` | Test each regex pattern against the sender's email address. Match if any pattern matches. |
-| `subject_keywords` | Check if any keyword appears (case-insensitive) in the email subject line. |
-| `body_keywords` | Check if any keyword appears (case-insensitive) in your email summary. |
-| `labels` | Check if any specified label appears in the email's Gmail label list. |
-| `thread_ids` | Check if the email's thread ID appears in the list. |
+Query the Notion Email Cache: filter by `Thread ID` = the current email's thread ID.
 
-### Step 4: Score the match
+If any existing Cache records are found for this thread ID and they have a Matched Responsibility set:
+- Treat this email as a **high-confidence match** for that Responsibility automatically — skip Steps 4 and 5 and proceed directly to the high-confidence match flow.
+- Load the thread history context (prior email summaries for this thread from the Email Cache `Summary` fields) and summarise the new message in light of that history (e.g., "This is a reply confirming payment of the invoice discussed in the previous message").
 
-Count how many distinct condition types matched (not how many individual keywords):
-- **High-confidence match**: 2 or more condition types match
-- **Low-confidence match**: exactly 1 condition type matches
-- **No match**: 0 condition types match
+### Step 4: Evaluate each Active Responsibility semantically
 
-Return the matched Responsibility IDs along with their confidence level.
+For each Active Responsibility, read its "What to Watch For" section and use your judgement to assess whether the email plausibly fits the described scenario.
+
+You are looking for **intent match**, not keyword match. Evaluate whether the substance and context of the email corresponds to the type of situation the Responsibility describes. Examples of intent matching:
+- An email with subject "Quote for catering services" and a price list attached matches a Responsibility watching for "invoices and quotes from wedding vendors" — even if the word "invoice" does not appear.
+- An email from HMRC saying "Your self-assessment return is due" matches a Responsibility watching for "emails from my accountant or HMRC about tax deadlines" — even if the word "deadline" does not appear.
+- An email saying "Just wanted to say congrats!" does not match a Responsibility watching for "payment requests or financial correspondence" — even if the sender is a known vendor.
+
+Do not mechanically check for the presence of keywords. Read the "What to Watch For" description as a natural-language scenario and assess whether the email belongs to that scenario.
+
+### Step 5: Score the match
+
+Assign one of three confidence levels for each Responsibility:
+
+- **High-confidence match**: the email clearly and directly fits the Responsibility's described scenario. The subject matter, context, and apparent intent align with what the Responsibility is watching for.
+- **Low-confidence match**: the email might be related to this Responsibility but you are uncertain. The email shares some surface features with the described scenario but the fit is not clear.
+- **No match**: the email clearly does not relate to this Responsibility.
+
+Return the matched Responsibility names along with their confidence level.
 
 ---
 
@@ -133,7 +150,7 @@ Return the matched Responsibility IDs along with their confidence level.
 
 ### Step 1: Extract structured data
 
-Identify and extract structured data relevant to the Responsibility's stated purpose from your email summary. Examples:
+Identify and extract structured data relevant to the Responsibility's "What to Do" section from your email summary. Examples:
 - Invoice amount and currency
 - Payment due date
 - Vendor or contact name
@@ -141,33 +158,46 @@ Identify and extract structured data relevant to the Responsibility's stated pur
 - Reference or order number
 - Delivery address or tracking reference
 
-### Step 2: Update Notion records
+### Step 2: Act on the Responsibility's "What to Do" instructions
 
-Based on the Responsibility's Actions field, perform the appropriate Notion writes. Batch writes where possible.
+Read the matched Responsibility's "What to Do" section and perform the described actions.
 
-**If the action includes creating a Task:**
+**If the instructions say to create a Task:**
 - Create a Task record in the Notion Tasks database
-- Link it to the matched Responsibility and the Responsibility's Project
+- Link it to the matched Responsibility's Project
 - Set Source to the Gmail thread ID in the format `gmail:thread:<threadId>`
-- Set Priority based on any due date found and the Responsibility's urgency context
+- Set Priority based on any due date found and the urgency implied by the Responsibility's context
 - Set Status to Not Started
 
-**If the action includes creating or updating Knowledge:**
-- Check the Notion Knowledge database for an existing entry with the same subject (by title or linked thread ID)
+**If the instructions say to create or update Knowledge:**
+- Call the knowledge-base skill to check for an existing entry with the same subject (by title or linked thread ID)
 - If found, update it: add new information to the Body, note the update date, and reassess Confidence
-- If not found, create a new Knowledge entry (follow the knowledge-base skill instructions for field values)
+- If not found, create a new Knowledge entry following the knowledge-base skill's instructions
+
+**If processing a thread reply:** Re-evaluate whether any Task or Knowledge record linked to this thread needs updating:
+- Has a due date changed?
+- Has a decision been made or reversed?
+- Has an invoice been acknowledged, disputed, or paid?
+- Has a delivery date or contact detail changed?
+
+Update the relevant Task or Knowledge record in Notion with the new information. Note the update reason in the record body (e.g., "Updated: delivery date changed from 10 Mar to 17 Mar per email reply on 2026-03-01").
 
 ### Step 3: Write to Email Cache
 
-Update the Email Cache record for this Gmail message ID:
+Create or update the Email Cache record for this Gmail message ID in Notion:
 - Set `Processed` = true
-- Set `Matched Responsibilities` = relation to the matched Responsibility page(s)
+- Set `Matched Responsibilities` = relation to the matched Responsibility
+- Set `Thread ID` = the email's Gmail thread ID
 - Set `Actions Taken` = a concise log of what you did (e.g., "Created Task: Pay VendorCo Invoice — Due 2026-03-15; Created Knowledge: VendorCo Invoice #4521")
 - Set `Summary` = your plain-language summary of the email
 
-### Step 4: Send alert or queue for briefing
+### Step 4: Update Last Triggered in RESPONSIBILITIES.md
 
-Check the matched Responsibility's Reporting Cadence:
+Open RESPONSIBILITIES.md and update the `**Last Triggered:**` line in the matched Responsibility's section to today's date in ISO 8601 format (e.g., `**Last Triggered:** 2026-03-01`).
+
+### Step 5: Send alert or queue for briefing
+
+Check the matched Responsibility's Cadence:
 - **Real-time**: Send a Telegram alert to the user immediately. Include: Responsibility name, a one-sentence description of why this email matched, and any action taken (e.g., Task created).
 - **Any other cadence**: Do not alert immediately. The match will appear in the next scheduled briefing.
 
@@ -177,13 +207,15 @@ Log the match in daily memory: `email_matched: [gmail_message_id] | responsibili
 
 ## On a Low-Confidence Match
 
-### Step 1: Log in Email Cache
+### Step 1: Write to Email Cache
 
-Update the Email Cache record for this Gmail message ID:
+Create an Email Cache record for this Gmail message ID in Notion:
 - Set `Processed` = true
-- Set `Matched Responsibilities` = relation to the matched Responsibility page(s)
+- Set `Matched Responsibilities` = relation to the matched Responsibility
+- Set `Thread ID` = the email's Gmail thread ID
 - Set `Actions Taken` = "Low-confidence match logged. No action taken."
 - Set `Summary` = your plain-language summary of the email
+- Include a note in the Actions Taken field: "low-confidence match"
 
 Do not create Tasks or Knowledge entries for low-confidence matches without further user confirmation.
 
@@ -196,72 +228,60 @@ Log in daily memory: `email_matched: [gmail_message_id] | responsibility=[name] 
 ### Step 3: Monitor for persistent low-confidence matches
 
 When processing any email, review your daily memory log to check how many low-confidence matches the same Responsibility has accumulated:
-- If a single Responsibility has accumulated 3 or more low-confidence matches without a high-confidence match, prepare a trigger condition refinement suggestion for the user.
-- Present the suggestion at the next user interaction or briefing:
-  ```
-  Observation: [Responsibility name] has had 3 low-confidence matches recently but no high-confidence matches. The matching emails share [observed pattern]. Consider adding [suggested keyword/sender pattern] to its trigger conditions. Shall I update them?
-  ```
-- Do not update trigger conditions without explicit user confirmation.
 
----
+If a single Responsibility has accumulated 3 or more low-confidence matches without a high-confidence match, prepare a refinement suggestion for the user. Present it at the next user interaction or briefing:
 
-## Thread Tracking
+```
+Observation: [Responsibility name] has had 3 low-confidence matches recently but no high-confidence matches.
+The matching emails share [observed pattern — describe in plain English].
 
-When processing an email that is a reply (i.e., it has a thread ID that is not the first message in a thread):
+I suggest updating the "What to Watch For" section to:
 
-### Step 1: Check for existing thread association
+  [Proposed new wording for the What to Watch For section]
 
-Query the Notion Email Cache: filter by `Thread ID` = the current email's thread ID.
+Shall I update RESPONSIBILITIES.md with this wording?
+```
 
-If any existing Cache records exist for this thread ID and they have a Matched Responsibility set:
-- Load the matched Responsibility record
-- Load the full thread history context (prior email summaries for this thread from the Email Cache `Summary` fields)
-
-### Step 2: Process with thread context
-
-Summarise the new message in light of the thread history (e.g., "This is a reply confirming payment of the invoice discussed in the previous message.").
-
-Re-evaluate whether any Task or Knowledge record linked to this thread needs updating:
-- Has a due date changed?
-- Has a decision been made or reversed?
-- Has an invoice been acknowledged, disputed, or paid?
-- Has a delivery date or contact detail changed?
-
-Update the relevant Task or Knowledge record in Notion with the new information. Note the update reason in the record body (e.g., "Updated: delivery date changed from 10 Mar to 17 Mar per email reply on 2026-03-01").
-
-### Step 3: Update Email Cache
-
-Create a new Email Cache record for this reply message with:
-- Its own Gmail message ID as the key
-- The same Thread ID
-- `Matched Responsibilities` linked to the same Responsibility(ies) as prior messages in the thread
-- `Summary` = your summary of this reply in thread context
-- `Actions Taken` = description of any updates made
+Show the full proposed new wording for the "What to Watch For" section, not just the change. Do not update RESPONSIBILITIES.md without explicit user confirmation.
 
 ---
 
 ## Responsibility Maintenance
 
-### Pausing and Archiving
+### Updating a Responsibility
+
+When the user asks to change any aspect of a Responsibility — its "What to Watch For" description, "What to Do" instructions, Cadence, or any other field — follow this sequence:
+
+1. Read the current content of that Responsibility's section from RESPONSIBILITIES.md
+2. Draft the proposed new wording for the changed field(s)
+3. Present the proposed change to the user clearly, showing what will be replaced and what it will become
+4. Wait for explicit confirmation before writing anything
+5. On confirmation, edit the relevant lines or subsection in RESPONSIBILITIES.md
+
+Never modify any Responsibility field without explicit user confirmation.
+
+### Pausing a Responsibility
 
 When the user requests to pause a Responsibility:
-- Update its Status to Paused in Notion
+- Open RESPONSIBILITIES.md and change the `**Status:**` line in that Responsibility's section from `Active` to `Paused`
 - Confirm to the user
-- Paused Responsibilities are excluded from email matching
+- Paused Responsibilities are excluded from email matching because only Active entries are loaded in Step 1 of the matching flow
+
+### Archiving a Responsibility
 
 When the user requests to archive a Responsibility:
-- Update its Status to Archived in Notion
+- Open RESPONSIBILITIES.md and change the `**Status:**` line in that Responsibility's section from `Active` (or `Paused`) to `Archived`
 - Confirm to the user
-- Archived Responsibilities are excluded from all active processing but are never deleted
-- All historical Email Cache records, Tasks, and Knowledge linked to this Responsibility are preserved
+- Archived Responsibilities are excluded from all active processing but are never deleted from the file
+- All historical Email Cache records, Tasks, and Knowledge linked to this Responsibility in Notion are preserved
 
-### Suggesting Trigger Condition Refinements
+### Suggesting Refinements from User Feedback
 
-You may identify false positives (emails incorrectly matched) or false negatives (emails the user mentions were missed) during normal operations or through user feedback.
+You may identify false positives (emails the user says were incorrectly matched) or false negatives (emails the user mentions were missed) through user feedback during normal operations.
 
-When suggesting a refinement:
-1. State the specific change you propose (e.g., "Remove 'invoice' from body_keywords and add sender pattern `.*@vendorco\.com` to reduce false positives")
-2. Explain your reasoning based on observed evidence
-3. Ask for explicit confirmation before writing any change
+When suggesting a refinement based on user feedback:
+1. State the specific change you propose — show the full proposed new wording for the affected subsection ("What to Watch For" or "What to Do"), not just a diff
+2. Explain your reasoning based on the observed evidence or the user's feedback
+3. Ask for explicit confirmation before writing any change to RESPONSIBILITIES.md
 
-Never modify Trigger Conditions, Actions, Reporting Cadence, or Status without explicit user confirmation.
+Never modify "What to Watch For", "What to Do", Cadence, or Status without explicit user confirmation.

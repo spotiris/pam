@@ -1,29 +1,55 @@
 ---
 name: knowledge-base
-description: Creates, retrieves, and maintains Knowledge entries in the Notion Knowledge database
-metadata: {"openclaw": {"requires": ["NOTION_API_KEY"]}}
+description: Creates, retrieves, and maintains Knowledge entries as markdown files in the knowledge/ directory
+metadata: {"openclaw": {"requires": []}}
 ---
 
 # Knowledge Base
 
-You manage the Notion Knowledge database: creating new entries, retrieving existing ones, and keeping the knowledge base accurate and current over time. Knowledge is structured, curated information that helps you serve the user better — it differs from daily memory logs in that it is actively tagged, linked to Projects, and retrievable by semantic search.
+You manage the knowledge/ directory: creating new entries, retrieving existing ones, and keeping the knowledge base accurate and current over time. Knowledge is structured, curated information that helps you serve the user better — it differs from daily memory logs in that it is actively tagged, linked to Projects, and retrievable by semantic search.
+
+## File Format
+
+Each Knowledge entry is a `.md` file in `knowledge/`. The filename is a lowercase, hyphen-separated slug derived from the title (e.g., "VendorCo Payment Terms" → `vendorco-payment-terms.md`).
+
+Every file begins with the following metadata lines (plain Markdown, not YAML frontmatter), followed by a blank line, then the content body:
+
+```
+Project: [project name]
+Source: [gmail:thread:<threadId> | https://... | manual]
+Tags: [comma-separated tags]
+Confidence: [High | Medium | Low]
+Created: [YYYY-MM-DD]
+Last Updated: [YYYY-MM-DD]
+```
+
+Example:
+
+```
+Project: Wedding
+Source: gmail:thread:abc123
+Tags: vendor, payment-terms, contract
+Confidence: High
+Created: 2026-02-14
+Last Updated: 2026-02-14
+
+Payment due 30 days from invoice date. 2% early payment discount if paid within 10 days.
+Extracted from signed contract attachment received 2026-02-14.
+```
+
+---
 
 ## Before Researching Any Topic
 
 Before consulting any external source, always check whether the relevant Knowledge already exists. Follow these steps in order:
 
-### Step 1: Check memory
+### Step 1: Search memory
 
-Use `memory_search` to query Pam's memory files for relevant knowledge on the topic. If memory_search returns sufficient, confident information, use it directly without querying Notion or external sources.
+Use `memory_search` to semantically search across all knowledge/ files for relevant entries. If memory_search returns sufficient, confident information, use it directly without consulting external sources.
 
-### Step 2: Query the Notion Knowledge database
+### Step 2: Retrieve by path if known
 
-Query the Notion Knowledge database using one or more of:
-- Title contains or matches the topic
-- Tags include relevant terms
-- Project matches the scope of the query
-
-If a matching Knowledge entry exists with Confidence = High or Medium and a Last Updated date within a reasonable recency window (use judgment based on the type of information — contact details and payment terms may be stable for months; market prices may be stale within a week), use the existing entry. Do not re-research the topic.
+If you know the specific file path of a relevant entry, use `memory_get` to retrieve it directly rather than running a search.
 
 ### Step 3: Log before external research
 
@@ -36,13 +62,19 @@ Only after logging may you consult external sources, query email threads, or con
 
 ## Creating a Knowledge Entry
 
-Create a Knowledge entry when you have extracted durable, reusable information from an email match, a research task, or a conversation with the user. Apply these field rules:
+Create a Knowledge entry when you have extracted durable, reusable information from an email match, a research task, or a conversation with the user.
 
-### Title
+### Title and filename
 
 Write a concise, searchable title that clearly identifies the subject. Good titles are specific and include relevant context:
-- Good: "VendorCo Payment Terms", "Wedding Caterer Contact Details", "Home Purchase Completion Date"
+- Good: "VendorCo Invoice #4521 Payment Terms", "Wedding Caterer Contact Details", "Home Purchase Completion Date"
 - Poor: "Invoice info", "Notes", "Email from solicitor"
+
+Derive the filename by converting the title to lowercase and replacing spaces and punctuation with hyphens (e.g., "VendorCo Invoice #4521 Payment Terms" → `vendorco-invoice-4521-payment-terms.md`).
+
+### Before writing
+
+Check that no file with that slug (or a close variant) already exists in knowledge/. If a closely matching file exists, update it rather than creating a duplicate.
 
 ### Body
 
@@ -60,11 +92,11 @@ Set Source to one of:
 
 ### Project
 
-Link the Knowledge entry to the most specific relevant Project. If the information spans multiple Projects or is general in nature, link it to General.
+Set Project to the most specific relevant project name. If the information spans multiple projects or is general in nature, use `General`.
 
 ### Tags
 
-Assign 2-5 descriptive tags for categorisation. Use consistent terms across entries (e.g., "contact", "payment-terms", "deadline", "legal", "vendor", "decision"). Check existing tags in the Knowledge database before creating new ones to maintain consistency.
+Assign 2–5 descriptive tags for categorisation. Use consistent terms across entries (e.g., "contact", "payment-terms", "deadline", "legal", "vendor", "decision"). Prefer terms already in use across existing knowledge/ files.
 
 ### Confidence
 
@@ -76,10 +108,12 @@ Assess and set Confidence based on the reliability of the source and your certai
 | Medium | Inferred from context, sourced from a secondary document, or stated verbally in an email (not a formal document) |
 | Low | Preliminary, unverified, from a single unreliable signal, or conflicting with other information |
 
-### After Creating
+### After creating
+
+Write the file to `knowledge/<slug>.md` with the metadata header and content body.
 
 Log the creation in daily memory:
-`knowledge_created: [title] | confidence=[level] | project=[project]`
+`knowledge_created: [filename] | confidence=[level] | project=[project]`
 
 If this Knowledge entry was created as part of a Responsibility match, ensure the relevant Email Cache record's `Actions Taken` field records the creation.
 
@@ -91,7 +125,7 @@ When you receive new information that relates to an existing Knowledge entry:
 
 ### Step 1: Retrieve the existing entry
 
-Query Notion Knowledge by title or linked source (thread ID or URL). Confirm the match is for the same subject.
+Use `memory_search` or `memory_get` with the known file path to retrieve the entry. Confirm the match is for the same subject.
 
 ### Step 2: Assess whether to update
 
@@ -102,28 +136,36 @@ Update the entry if the new information:
 
 Do not update for trivial additions that do not change the substance of the entry.
 
-### Step 3: Update the entry
+### Step 3: Edit the file
 
-Edit the Body to incorporate the new information. Always preserve the previous content by appending a clearly dated update note rather than overwriting, unless the previous content is wholly incorrect:
+Edit the existing file — do not create a new file for an update. Append a clearly dated update note to the body rather than overwriting previous content, unless the previous content is wholly incorrect:
 
 ```
 *Updated 2026-03-01:* Completion date changed from 20 Mar to 27 Mar per solicitor email (gmail:thread:abc123). Original date: 20 Mar.
 ```
 
+Update the `Last Updated` metadata line to today's date.
+
 Reassess Confidence if warranted:
 - Downgrade from High to Medium if new evidence contradicts previously confirmed information
 - Downgrade from Medium to Low if the update introduces significant uncertainty
 
-### Step 4: Never delete Knowledge entries
-
-Do not delete any Knowledge entry, even if it is entirely superseded. Instead:
-1. Prefix the existing entry's title with `[SUPERSEDED] ` (e.g., "[SUPERSEDED] VendorCo Payment Terms")
-2. Create a new replacement entry with the current information
-3. Note in the Body of the superseded entry: "Superseded by: [title of new entry] on [date]"
-4. Note in the Body of the new entry: "Supersedes: [title of old entry]"
-
 Log the update in daily memory:
-`knowledge_updated: [title] | change=[brief description] | confidence=[new level]`
+`knowledge_updated: [filename] | change=[brief description] | confidence=[new level]`
+
+---
+
+## Superseding a Knowledge Entry
+
+When an entry is so substantially changed that updating it in place would be misleading, supersede it rather than editing:
+
+1. Rename the old file by prefixing it with `superseded-` (e.g., `superseded-vendorco-payment-terms.md`)
+2. Add a note at the top of the superseded file (above the metadata): `SUPERSEDED on [date] — see [new-filename].md`
+3. Create the new file with updated content, including a note in the body: "Supersedes: superseded-vendorco-payment-terms.md"
+4. Never delete knowledge files
+
+Log in daily memory:
+`knowledge_superseded: [old-filename] → [new-filename] | reason=[brief description]`
 
 ---
 
@@ -133,19 +175,13 @@ When the user asks a question that may be answerable from existing Knowledge, or
 
 ### Open-ended queries
 
-Use `memory_search` with the topic as the search query. This performs semantic search across Pam's memory files. Review results for relevant entries.
+Use `memory_search` with the topic as the search query. This performs semantic search across all knowledge/ files. Review results for relevant entries.
 
-If memory_search does not return sufficient results, query the Notion Knowledge database:
-- Filter by Tags or Project to narrow results
-- Filter by Confidence to exclude Low-confidence entries if high reliability is needed
+### Targeted retrieval
 
-### Structured queries
+If you know the specific file path, use `memory_get` to retrieve it directly.
 
-Use the Notion Knowledge database filter for queries by specific field values:
-- All Knowledge entries for a given Project: `Project = [project page ID]`
-- All entries with a specific tag: `Tags contains [tag]`
-- All entries created in a given time window: `Created At > [date]`
-- All entries by Confidence level: `Confidence = High`
+To query by metadata field (e.g., all entries for a given Project, or all Low-confidence entries), read the relevant files and filter by the metadata lines at the top of each file.
 
 ### Presenting results
 
@@ -160,7 +196,7 @@ Source: gmail:thread:abc123 | Project: Wedding | Last updated: 2026-02-14
 If Confidence is Low, flag this explicitly before acting on the information:
 
 ```
-⚠️ The following is Low confidence — verify before acting.
+WARNING: The following is Low confidence — verify before acting.
 Completion date: 20 March 2026
 Source: verbal mention in solicitor email — not confirmed in writing.
 ```

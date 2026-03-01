@@ -10,19 +10,26 @@ Do not silently swallow errors.
 ---
 
 1. **Verify Gmail watch is active.**
-   Call `gog gmail watch status`. If the watch is active and not within 24 hours
-   of expiry, proceed. If the watch is expired or within 24 hours of expiry,
-   initiate renewal immediately (`gog gmail watch renew`) and alert the user via
-   Telegram with the watch status and renewal outcome.
+   Read `state/gmail.json` and check the `watchExpiry` field. If the watch is
+   active and not within 24 hours of expiry, proceed. If `watchExpiry` is null,
+   expired, or within 24 hours of expiry, initiate renewal immediately
+   (`gog gmail watch renew`) and alert the user via Telegram with the watch
+   status and renewal outcome.
 
-2. **Verify all seven Notion databases exist and are accessible.**
+2. **Verify the three Notion databases exist and are accessible.**
    Check each of the following databases in turn:
-   Projects, Responsibilities, Tasks, Knowledge, Skills Registry, Email Cache,
-   Input Sources.
+   Projects, Tasks, Email Cache.
    For each: confirm it exists and that at least one query can be issued.
    If any database is missing or inaccessible, log which database(s) failed
    and send a Telegram alert to the user. Do not proceed with normal operation
-   if a critical database (Tasks, Responsibilities, Email Cache) is unavailable.
+   if any of these databases is unavailable.
+
+2a. **Verify local workspace files exist and are readable.**
+    Check each of the following in turn:
+    `RESPONSIBILITIES.md`, `state/gmail.json`, `knowledge/` directory,
+    `skills/REGISTRY.md`.
+    If any are missing or unreadable, log the issue with a timestamp and alert
+    the user via Telegram. Do not silently skip missing files.
 
 3. **Verify required secrets are present in the environment.**
    Confirm that each of the following secrets exists (check for presence only —
@@ -33,11 +40,11 @@ Do not silently swallow errors.
    If any secret is absent, log which secret name is missing and alert the user
    immediately. Do not proceed if a required secret is absent.
 
-4. **Update the Input Sources record in Notion.**
-   For each Input Source (starting with Gmail), write the current connection status
-   and a timestamp to the Input Sources database. Set Last Sync to the current UTC
-   time. If the Gmail watch check in step 1 revealed a degraded state, set
-   Status = Degraded; otherwise set Status = Active.
+4. **Update state/gmail.json with current status and last-checked timestamp.**
+   Write the current connection status and a UTC timestamp to `state/gmail.json`.
+   Set `lastChecked` to the current UTC time. If the Gmail watch check in step 1
+   revealed a degraded state, set `status` = "degraded"; otherwise set
+   `status` = "active".
 
 5. **Check for unprocessed emails in the Email Cache.**
    Query the Email Cache for records where Processed = false.
@@ -55,5 +62,5 @@ Do not silently swallow errors.
    Append a boot log entry to today's daily memory file (`memory/YYYY-MM-DD.md`):
    - UTC timestamp
    - "Boot complete" confirmation
-   - Summary of step outcomes (watch status, databases verified, secrets confirmed,
-     unprocessed email count, overdue P1 count)
+   - Summary of step outcomes (watch status, Notion databases verified, local files
+     verified, secrets confirmed, unprocessed email count, overdue P1 count)

@@ -8,15 +8,19 @@ user via Telegram — never swallow errors silently.
 
 ## On Every Heartbeat
 
-1. **Check Input Source health.** Query the Input Sources database in Notion.
-   If any record shows Status = Degraded or Disconnected, send an immediate
-   Telegram alert to the user with the source name and the Notes field content.
-   Do not wait for the next briefing.
+1. **Check Input Source health.** Read `state/gmail.json`. If `status` is
+   "degraded" or "disconnected", or if `watchExpiry` is within 24 hours, send
+   an immediate Telegram alert to the user with the current status and expiry
+   time. Do not wait for the next briefing.
 
 2. **Retry queued Notion writes.** Check today's daily memory log
    (`memory/YYYY-MM-DD.md`) for any entries marked as pending Notion writes.
-   Attempt each write. On success, mark the entry as completed in the log.
-   On failure, leave it for the next heartbeat and log the retry attempt.
+   These apply only to Tasks and Email Cache — the remaining Notion databases.
+   Responsibilities and Knowledge are written directly to local files
+   (`RESPONSIBILITIES.md` and `knowledge/*.md`) and do not have Notion queue
+   entries. Attempt each queued write. On success, mark the entry as completed
+   in the log. On failure, leave it for the next heartbeat and log the retry
+   attempt.
 
 3. **Complete unprocessed emails.** Query the Email Cache for records where
    Processed = false. For each unprocessed record, resume processing:

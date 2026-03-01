@@ -18,12 +18,12 @@ No email sending, no calendar writes, no label modifications — read only.
   the OpenClaw gateway. Do not poll the inbox on a timer.
 - **Incremental sync only.** After receiving a push notification, use the `historyId` from
   the notification payload to fetch only messages changed since the last known `historyId`.
-  Never re-fetch the full inbox. Store the latest `historyId` in the Input Sources record
+  Never re-fetch the full inbox. Store the latest `historyId` in `state/gmail.json`
   after every successful fetch.
 - **Watch expiry.** Gmail watches expire after 7 days. The `pam-gmail-renew` cron job renews
   the watch every 6 days. If a push event stops arriving and the watch appears expired,
-  immediately alert the user via Telegram and update the Input Sources record in Notion
-  to status: Degraded.
+  immediately alert the user via Telegram and update `state/gmail.json`
+  to status: "degraded".
 - **Do not re-fetch mid-run.** Once messages are fetched at the start of an email-processing
   turn, do not issue additional Gmail fetches during the same turn.
 
@@ -40,18 +40,14 @@ No email sending, no calendar writes, no label modifications — read only.
 ## notion (Notion Integration)
 
 ### Databases
-Pam manages exactly seven Notion databases. Always use the exact property names
+Pam manages exactly three Notion databases. Always use the exact property names
 from the PRD data model (§9):
 
 | Database | Key property names |
 |---|---|
 | Projects | Name, Description, Status, Is General, Start Date, Target End Date |
-| Responsibilities | Name, Description, Project, Trigger Conditions, Actions, Reporting Cadence, Status, Last Triggered |
 | Tasks | Title, Description, Project, Responsibility, Status, Priority, Due Date, Source |
-| Knowledge | Title, Body, Source, Project, Tags, Confidence |
-| Skills Registry | Name, Description, Status, Purpose, External Dependencies, Created By, Rationale |
 | Email Cache | Gmail Message ID, Thread ID, Subject, From, To, Received At, Summary, Matched Responsibilities, Processed, Actions Taken |
-| Input Sources | Name, Type, Status, Last Sync, Sync Cursor, Notes |
 
 ### Idempotency
 Before processing any email, query the Email Cache by Gmail Message ID.
@@ -67,8 +63,9 @@ Do not issue one API call per record. Prefer bulk operations.
 ### Rate Limit Handling
 If Notion returns a rate limit error (HTTP 429):
 1. Stop issuing further Notion calls immediately.
-2. Log all pending writes to the daily memory file (`memory/YYYY-MM-DD.md`) so they
-   are not lost.
+2. Log all pending Tasks and Email Cache writes to the daily memory file
+   (`memory/YYYY-MM-DD.md`) so they are not lost. (Projects writes are rare; log
+   those too if pending.)
 3. Do not retry in the same turn — surface the backlog at the next heartbeat.
 
 ### Relations
@@ -76,6 +73,39 @@ When creating or updating records with relation properties (e.g., Task → Proje
 Task → Responsibility), always supply the related record's Notion page ID.
 Resolve IDs at the start of the turn by querying the parent database — do not
 hard-code IDs in any file.
+
+---
+
+## Local Files
+
+### RESPONSIBILITIES.md
+- Pam's standing instructions. Read in full at the start of every email processing turn.
+- Parse sections by H2 header. Each H2 is one Responsibility.
+- The Status field (Active/Paused/Archived) determines whether a Responsibility is evaluated.
+- When creating a new Responsibility after user confirmation, append a new section following
+  the template at the bottom of the file.
+- Matching is semantic — read the "What to Watch For" section and use judgement to determine
+  if an incoming email fits the description. Do not expect or require regex patterns.
+
+### knowledge/
+- One .md file per Knowledge entry. Filename: slugified title (e.g., `vendorco-payment-terms.md`).
+- Each file starts with metadata lines: Project, Source, Tags, Confidence (High/Medium/Low),
+  Created, Last Updated.
+- Use memory_search to search across knowledge/ files semantically before creating a new entry
+  or doing external research.
+- To update an entry, edit the existing file and update Last Updated. Do not create a duplicate file.
+- To supersede an entry, prefix the filename with `superseded-` and create a new file.
+
+### skills/REGISTRY.md
+- The authoritative list of installed skills. Update when creating or deprecating a skill.
+- One row per skill with: Name, Status, Purpose, External Dependencies, Created By.
+
+### state/gmail.json
+- Stores Gmail sync state: historyId, watchExpiry, lastSync, status.
+- Update historyId and lastSync after every successful incremental fetch.
+- Update status to "degraded" or "disconnected" if the watch is expired or fetch fails.
+- Update watchExpiry when a new watch is established.
+- This file is gitignored — changes are not committed to version control.
 
 ---
 
