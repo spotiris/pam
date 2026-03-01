@@ -17,6 +17,16 @@ Full design spec: `PRD.md`. OpenClaw docs: https://docs.openclaw.ai (full index:
 
 When the user asks for a significant change to the requirements of the project, ensure that the change is reflected in the PRD.
 
+## Setup Script
+
+Run once before first use to create Pam's 3 Notion databases (Projects, Tasks, Email Cache) and seed the General project:
+
+```bash
+NOTION_API_KEY=secret_xxx NOTION_PARENT_PAGE_ID=abc123 node scripts/setup-notion.js
+```
+
+Requires Node.js 22+ (same as OpenClaw). No npm dependencies. See script header for how to find the parent page ID.
+
 ## OpenClaw Workspace Commands
 
 ```bash
