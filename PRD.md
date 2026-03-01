@@ -1,6 +1,6 @@
 # Product Requirements Document: Pam — Personal Assistant Manager
 
-**Version:** 0.1-draft
+**Version:** 0.2-draft
 **Status:** Draft
 **Owner:** Steven
 **Last Updated:** 2026-03-01
@@ -76,7 +76,7 @@ Pam is implemented as an OpenClaw agent. Her "source code" is the collection of 
 
 ## 4. Core Concepts
 
-These concepts form the vocabulary Pam uses to organize all her work. They are instantiated as Notion databases and referenced throughout her operational instructions.
+These concepts form the vocabulary Pam uses to organize all her work. They are referenced throughout her operational instructions.
 
 ### 4.1 Input Source
 
@@ -98,13 +98,16 @@ A Responsibility has:
 - **Name** — short, human-readable identifier
 - **Description** — plain-language statement of intent
 - **Project** — which Project this Responsibility belongs to (defaults to General)
-- **Trigger Conditions** — keywords, sender patterns, subject patterns, or Gmail label rules that cause incoming/outgoing emails to be associated with this Responsibility
-- **Actions** — what Pam does when triggered (e.g., log to Notion, extract data, update a task, notify via Telegram)
+- **What to Watch For** — plain-English description of the scenario to monitor (e.g., "Emails from wedding vendors about invoices and payment requests")
+- **What to Do** — plain-English actions to take when a match is identified (e.g., log to Notion, extract data, update a task, notify via Telegram)
+- **Report Format** — optional cadence-specific instructions for how to present the Responsibility digest in briefings
 - **Reporting Cadence** — how often Pam produces a Responsibility-specific report (e.g., weekly, ad hoc)
 - **Status** — Active, Paused, or Archived
 - **Created At / Last Triggered**
 
-Pam may suggest refinements to a Responsibility's trigger conditions as she learns over time. Any changes must be confirmed by the user.
+Responsibilities are stored in `RESPONSIBILITIES.md` as natural language — one H2 section per Responsibility, human-editable.
+
+Pam may suggest refinements to a Responsibility's "What to Watch For" description as she learns over time. Any changes must be confirmed by the user.
 
 ### 4.3 Task
 
@@ -144,7 +147,7 @@ A Project (non-General) has:
 
 ### 4.5 Skill
 
-A **Skill** is an OpenClaw agent skill (a `SKILL.md`-based capability) that extends what Pam can do. Skills are tracked in a Notion database (the **Skills Registry**) as well as existing as files in `skills/` within Pam's workspace.
+A **Skill** is an OpenClaw agent skill (a `SKILL.md`-based capability) that extends what Pam can do. Skills are tracked in `skills/REGISTRY.md` as well as existing as files in `skills/` within Pam's workspace.
 
 Rules for Skill creation:
 - Pam **shall** inform the user before creating a new skill, describing: what it does, why it is needed, and what external dependencies (APIs, binaries) it requires
@@ -168,14 +171,18 @@ Examples:
 - A summary of a research thread Pam conducted on the user's behalf
 - Key contacts and their roles within a project
 
+Knowledge entries are stored as individual `.md` files in the `knowledge/` directory. Each file uses a slugified filename (e.g., `caterers-payment-terms.md`) and begins with plain metadata header lines.
+
 A Knowledge entry has:
-- **Title**
+- **Title** — first heading in the file
 - **Body** — the substantive content (Markdown)
-- **Source** — email thread ID, URL, manual entry
-- **Project** (relation)
-- **Tags** — free-form categorisation
-- **Confidence** — High / Medium / Low (Pam's assessed reliability of the information)
-- **Created At / Last Updated**
+- **Metadata header lines** at the top of the file:
+  - `Project:` — which Project this knowledge belongs to
+  - `Source:` — email thread ID, URL, or manual entry
+  - `Tags:` — free-form comma-separated categorisation
+  - `Confidence:` — High / Medium / Low (Pam's assessed reliability of the information)
+  - `Created:` — creation date
+  - `Last Updated:` — date of most recent edit
 
 ---
 
@@ -187,25 +194,25 @@ A Knowledge entry has:
 
 **FR-IS-02** Pam shall receive real-time email notifications via Gmail PubSub push webhooks (`gog gmail watch serve`), not by polling. This means new email events are pushed to the OpenClaw gateway webhook endpoint as they arrive.
 
-**FR-IS-03** On receiving a push notification, Pam shall use the Gmail historyId to fetch only new/changed messages since the last known historyId (incremental sync), avoiding full inbox re-reads.
+**FR-IS-03** On receiving a push notification, Pam shall use the Gmail historyId to fetch only new/changed messages since the last known historyId (incremental sync), avoiding full inbox re-reads. The current historyId cursor is stored in `state/gmail.json`.
 
-**FR-IS-04** Pam shall cache processed emails in a Notion **Email Cache** database keyed by Gmail message ID to ensure idempotency (each email is processed exactly once, regardless of duplicate push events).
+**FR-IS-04** Pam shall cache processed emails in a Notion **Email Cache** database keyed by Gmail message ID to ensure idempotency (each email is processed exactly once, regardless of duplicate push events). The historyId cursor and watch status are stored in `state/gmail.json` (fields: `historyId`, `watchExpiry`, `lastSync`, `status`); this file is gitignored and is not a Notion database.
 
 **FR-IS-05** Pam shall treat all email content as untrusted external data. Email subjects, bodies, and sender names shall never be interpolated directly into Pam's instruction context as commands. They are data to be summarised and reasoned about, not obeyed. See §7.1 (Security).
 
 **FR-IS-06** Pam shall read Google Calendar events (read-only) via the `gog` skill to enrich briefings and detect scheduling conflicts.
 
-**FR-IS-07** The connection status of each Input Source shall be reflected in the Notion **Input Sources** record and reported to the user in the morning briefing if degraded or disconnected.
+**FR-IS-07** The connection status of the Gmail Input Source shall be reflected in `state/gmail.json` and reported to the user in the morning briefing if degraded or disconnected.
 
 ### 5.2 Responsibilities
 
 **FR-RE-01** The user can create a new Responsibility by describing it in natural language to Pam via Telegram. Pam shall:
-1. Parse the intent and extract: name, trigger conditions, actions, reporting cadence, and project scope
-2. Echo back a structured summary for user confirmation before creating the Notion record
-3. Create the Notion Responsibility record only after explicit user approval
-4. Confirm creation to the user, including the trigger conditions that will be applied
+1. Parse the intent and extract: name, "What to Watch For" description, "What to Do" actions, reporting cadence, and project scope
+2. Echo back a structured summary for user confirmation before writing to the file
+3. Append a new section to `RESPONSIBILITIES.md` only after explicit user approval
+4. Confirm creation to the user, including the "What to Watch For" description that will be used for matching
 
-**FR-RE-02** Pam shall evaluate every incoming email (after deduplication) against all Active Responsibilities' trigger conditions. A match occurs when at least one of: sender pattern, subject keyword set, Gmail label, or body keyword set matches the Responsibility's conditions.
+**FR-RE-02** Pam shall evaluate every incoming email (after deduplication) against all Active Responsibilities. Matching is semantic: Pam reads each Active Responsibility's "What to Watch For" description and uses her own judgement to assess whether the email's summary plausibly fits the described scenario. There are no keyword lists or pattern rules — matching is intent-based.
 
 **FR-RE-03** When an email matches a Responsibility, Pam shall:
 - Extract relevant structured data (e.g., invoice amounts, due dates, vendor names)
@@ -215,7 +222,7 @@ A Knowledge entry has:
 
 **FR-RE-04** Pam shall track email conversation threads, not just individual messages. When a reply arrives in an ongoing thread already associated with a Responsibility, Pam shall update the thread's state and re-evaluate whether any Task or Knowledge record needs updating (e.g., an invoice has been acknowledged, a delivery date changed).
 
-**FR-RE-05** Pam may suggest refinements to Responsibility trigger conditions if she observes false positives or false negatives. Suggestions require user confirmation before any change is applied.
+**FR-RE-05** Pam may suggest refinements to a Responsibility's "What to Watch For" description if she observes false positives or false negatives. Pam shall propose updated wording, show the full proposed text, and wait for explicit user confirmation before editing `RESPONSIBILITIES.md`.
 
 **FR-RE-06** Responsibilities may be paused or archived by the user. Archived Responsibilities retain all their historical data in Notion.
 
@@ -244,11 +251,11 @@ A Knowledge entry has:
 
 ### 5.5 Knowledge
 
-**FR-KN-01** Pam shall create Knowledge entries when she extracts durable, reusable information from emails or research (e.g., vendor payment terms, key contact details, project milestones mentioned in correspondence).
+**FR-KN-01** Pam shall create Knowledge entries when she extracts durable, reusable information from emails or research (e.g., vendor payment terms, key contact details, project milestones mentioned in correspondence). Each entry is created as a `.md` file in the `knowledge/` directory with a slugified filename.
 
-**FR-KN-02** Knowledge entries shall be tagged to the relevant Project and linked to the source (email thread ID, URL).
+**FR-KN-02** Knowledge entry files shall begin with metadata header lines (Project, Source, Tags, Confidence, Created, Last Updated) to record their provenance and categorisation.
 
-**FR-KN-03** Before researching a topic, Pam shall first query the Knowledge database to avoid duplicating work already done.
+**FR-KN-03** Before researching a topic, Pam shall first use `memory_search` over the `knowledge/` directory to avoid duplicating work already done.
 
 **FR-KN-04** Pam shall set Confidence levels: High (confirmed from primary source), Medium (inferred), Low (preliminary/unverified).
 
@@ -256,7 +263,7 @@ A Knowledge entry has:
 
 **FR-SK-01** Pam shall not create a new skill without first informing the user: what the skill does, why it is needed, and what dependencies it introduces.
 
-**FR-SK-02** On user approval, Pam shall create the skill file in `skills/<skill-name>/SKILL.md` and add the corresponding entry to the Notion Skills Registry.
+**FR-SK-02** On user approval, Pam shall create the skill file in `skills/<skill-name>/SKILL.md` and update `skills/REGISTRY.md` with the corresponding entry.
 
 **FR-SK-03** All skills shall follow the OpenClaw SKILL.md format with YAML frontmatter (`name`, `description`, `metadata`).
 
@@ -427,20 +434,22 @@ Briefings run as isolated cron sessions (`cron:pam-morning`, `cron:pam-weekly`, 
 
 ### 8.4 Responsibility Matching Architecture
 
-Each Responsibility stores a set of trigger conditions:
-- **Sender patterns** (regex, e.g., `.*@vendorco\.com`)
-- **Subject keywords** (list of terms, any-match)
-- **Body keywords** (list of terms, any-match)
-- **Gmail labels** (exact match)
-- **Thread IDs** (for tracking existing conversations)
+Responsibilities are defined in plain English in `RESPONSIBILITIES.md`. Each Responsibility has a "What to Watch For" section describing the scenario to monitor in natural language. Matching is semantic: Pam reads this description and uses her own judgement to assess whether an email's summary plausibly fits. This allows flexible, intent-based matching — for example, an email about a "caterer quote" matches a Responsibility watching for "invoices and quotes from wedding vendors" even if the word "invoice" doesn't appear.
 
-On each email event, Pam evaluates conditions sequentially. Matches are scored; high-confidence matches (≥2 condition types match) trigger immediate action; low-confidence matches are logged for the next briefing.
+Confidence scoring:
+- **High-confidence:** the email clearly and directly fits the described scenario
+- **Low-confidence:** the email might be related but Pam is uncertain
+- **No match:** the email clearly does not relate to this Responsibility
+
+High-confidence matches trigger immediate action (or a real-time Telegram alert if the Responsibility requires it); low-confidence matches are logged and surfaced in the next scheduled briefing.
+
+Thread replies that arrive in a thread already linked to a Responsibility in the Email Cache are automatically treated as high-confidence matches.
 
 ### 8.5 Workspace File Responsibilities
 
 | File | Role |
 |---|---|
-| `AGENTS.md` | Core operational instructions: email handling, Responsibility matching, Task management, briefing logic, injection defence |
+| `AGENTS.md` | Core operational instructions: email handling, semantic Responsibility matching, Task management, briefing logic, injection defence |
 | `SOUL.md` | Pam's persona: proactive, precise, emotionally intelligent, transparent |
 | `IDENTITY.md` | Name: Pam, emoji: 📋, creature: AI Personal Assistant |
 | `USER.md` | User's name, communication preferences, timezone, key contacts |
@@ -448,6 +457,10 @@ On each email event, Pam evaluates conditions sequentially. Matches are scored; 
 | `HEARTBEAT.md` | Heartbeat checklist: check for queued writes, monitor Input Source health, triage pending email matches |
 | `BOOT.md` | Startup checklist: verify Gmail watch is active, verify Notion databases exist, confirm all secrets present |
 | `MEMORY.md` | Long-term curated facts (seeded with project context) |
+| `RESPONSIBILITIES.md` | Standing instructions in natural language — one H2 section per Responsibility, human-editable |
+| `knowledge/` | One `.md` file per Knowledge entry; slugified filenames; plain metadata header lines |
+| `skills/REGISTRY.md` | Installed skills registry — markdown table of all active, draft, and deprecated skills |
+| `state/gmail.json` | Gmail sync state: historyId, watchExpiry, lastSync, status (gitignored) |
 
 ### 8.6 Cron Schedule
 
@@ -464,7 +477,7 @@ All cron jobs run in the user's local timezone (configured in `openclaw.json`).
 
 ## 9. Notion Data Model
 
-All Notion databases live in a top-level Pam workspace page. The General Project database entry is created at setup and never deleted.
+Notion is used for three databases only: Projects, Tasks, and Email Cache. All three live in a top-level Pam workspace page. The General Project database entry is created at setup and never deleted. Responsibilities, Knowledge, Skills Registry, and Input Sources sync state are stored in workspace files, not in Notion (see §8.5).
 
 ### 9.1 Projects
 
@@ -478,21 +491,7 @@ All Notion databases live in a top-level Pam workspace page. The General Project
 | Target End Date | Date | |
 | Created At | Created time | |
 
-### 9.2 Responsibilities
-
-| Property | Type | Notes |
-|---|---|---|
-| Name | Title | Short identifier |
-| Description | Text | Plain-language intent |
-| Project | Relation → Projects | Defaults to General |
-| Trigger Conditions | Text | JSON: sender_patterns, subject_keywords, body_keywords, labels |
-| Actions | Text | What Pam does on match |
-| Reporting Cadence | Select | Real-time / Daily / Weekly / Monthly / Ad Hoc |
-| Status | Select | Active / Paused / Archived |
-| Created At | Created time | |
-| Last Triggered | Date | |
-
-### 9.3 Tasks
+### 9.2 Tasks
 
 | Property | Type | Notes |
 |---|---|---|
@@ -506,33 +505,7 @@ All Notion databases live in a top-level Pam workspace page. The General Project
 | Source | Text | Email thread ID, "Manual", or cron job ID |
 | Created At | Created time | |
 
-### 9.4 Knowledge
-
-| Property | Type | Notes |
-|---|---|---|
-| Title | Title | |
-| Body | Text | Markdown content |
-| Source | URL or Text | Email thread ID or URL |
-| Project | Relation → Projects | |
-| Tags | Multi-select | Free-form |
-| Confidence | Select | High / Medium / Low |
-| Created At | Created time | |
-| Last Updated | Last edited time | |
-
-### 9.5 Skills Registry
-
-| Property | Type | Notes |
-|---|---|---|
-| Name | Title | Matches SKILL.md `name` field |
-| Description | Text | What it does |
-| Status | Select | Active / Draft / Deprecated |
-| Purpose | Text | Which Responsibilities/Projects it serves |
-| External Dependencies | Text | APIs, binaries, env vars required |
-| Created By | Select | Pam / Manual |
-| Rationale | Text | Why it was created |
-| Created At | Created time | |
-
-### 9.6 Email Cache
+### 9.3 Email Cache
 
 | Property | Type | Notes |
 |---|---|---|
@@ -546,17 +519,6 @@ All Notion databases live in a top-level Pam workspace page. The General Project
 | Matched Responsibilities | Relation → Responsibilities | May be empty |
 | Processed | Checkbox | True once fully processed |
 | Actions Taken | Text | Log of what Pam did |
-
-### 9.7 Input Sources
-
-| Property | Type | Notes |
-|---|---|---|
-| Name | Title | e.g., "Gmail – Main Account" |
-| Type | Select | gmail / google-calendar |
-| Status | Select | Active / Degraded / Disconnected |
-| Last Sync | Date | |
-| Sync Cursor | Text | e.g., Gmail historyId |
-| Notes | Text | Any degradation details |
 
 ---
 
@@ -669,11 +631,19 @@ pam-d2/
 ├── HEARTBEAT.md                  # Periodic health check instructions
 ├── BOOT.md                       # Gateway startup checklist
 ├── MEMORY.md                     # Seeded long-term memory (curated)
+├── RESPONSIBILITIES.md           # Standing instructions in natural language
+│
+├── knowledge/                    # One .md file per Knowledge entry (slugified filenames)
+│   └── .gitkeep
 │
 ├── memory/                       # Daily session logs (auto-generated, gitignored)
 │   └── .gitkeep
 │
+├── state/                        # Runtime state files (state/gmail.json is gitignored)
+│   └── .gitkeep
+│
 └── skills/
+    ├── REGISTRY.md               # Installed skills registry (markdown table)
     ├── responsibility-manager/
     │   └── SKILL.md              # Matching emails to Responsibilities
     ├── briefing/
@@ -684,10 +654,11 @@ pam-d2/
 
 **`.gitignore` must include:**
 ```
-memory/
+memory/*.md
+state/gmail.json
 ```
 
-Daily memory logs contain potentially sensitive information (email summaries, personal context) and must not be committed to version control.
+Daily memory logs contain potentially sensitive information (email summaries, personal context) and must not be committed to version control. Gmail sync state (`state/gmail.json`) contains runtime cursors and watch status that are environment-specific and must also be excluded.
 
 ---
 
@@ -700,9 +671,9 @@ The following OpenClaw skills are referenced in this PRD but their exact capabil
 | Skill | Assumed Capability | Risk if Wrong |
 |---|---|---|
 | `gog` | Gmail read (incremental), Gmail watch, Google Calendar read | May require additional setup steps or have rate limits not documented here |
-| `notion` | Full CRUD on Notion databases, batch write | May not support batch write; schema may need adjustment |
+| `notion` | CRUD on Projects, Tasks, and Email Cache Notion databases | May not support all required query patterns; schema may need adjustment |
 
-**Action Required:** Before implementing, run `clawhub search "notion"` and `clawhub search "gmail"` to confirm the exact skill slugs and verify capability coverage. Adjust this PRD and the Notion schema accordingly.
+**Action Required:** Before implementing, run `clawhub search "notion"` and `clawhub search "gmail"` to confirm the exact skill slugs and verify capability coverage. Adjust this PRD and the Notion schema accordingly. Note that Notion is now used only for Projects, Tasks, and Email Cache — batch write concerns for the removed databases (Responsibilities, Knowledge, Skills Registry, Input Sources) no longer apply.
 
 ### 12.2 Gmail Watch Expiry
 
@@ -710,7 +681,7 @@ Gmail PubSub watches expire after exactly 7 days and must be renewed. The `pam-g
 
 ### 12.3 Responsibility Matching Accuracy
 
-Simple keyword matching may produce false positives (matching unrelated emails) or false negatives (missing relevant emails that use different phrasing). The PRD includes a mechanism for Pam to suggest refinements (§FR-RE-05), but initial trigger condition quality depends on user specification.
+Semantic matching gives Pam flexibility but introduces LLM judgement variability: the same email may be assessed differently across runs, or Pam may over- or under-match depending on how a Responsibility's "What to Watch For" description is phrased. The PRD includes a mechanism for Pam to suggest refinements to this description (§FR-RE-05), but initial matching quality depends on how clearly the user defines the scenario.
 
 ### 12.4 Notion API Rate Limits
 
@@ -726,4 +697,4 @@ All cron schedules reference the user's timezone. OpenClaw's timezone configurat
 
 ---
 
-*End of PRD v0.1-draft*
+*End of PRD v0.2-draft*

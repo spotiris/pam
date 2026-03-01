@@ -8,6 +8,11 @@ This repository **is** the OpenClaw workspace for **Pam** (Personal Assistant Ma
 
 Full design spec: `PRD.md`. OpenClaw docs: https://docs.openclaw.ai (full index: https://docs.openclaw.ai/llms.txt).
 
+## Keeping The PRD Up To Date
+
+- When the user asks for a significant change to the requirements of the project, ensure that the change is reflected in the PRD.
+
+
 ## OpenClaw Workspace Commands
 
 ```bash
