@@ -1,2 +1,2 @@
 # Daily memory logs contain private email summaries — never commit
-memory/
+memory/*.md
