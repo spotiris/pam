@@ -389,7 +389,7 @@ Pam is registered in `~/.openclaw/openclaw.json` as an agent with the `pam-d2` w
 
 Key configuration:
 - **agentId:** `pam`
-- **workspace:** `~/src/pam-d2`
+- **workspace:** `<path-to-repo>/agent`
 - **model:** `anthropic/claude-opus-4-6` (primary), with a cheaper fallback for email triage turns
 - **channel:** Telegram (primary)
 - **sandbox:** enabled for tool execution isolation
@@ -550,7 +550,7 @@ Pam is registered in `~/.openclaw/openclaw.json` as an agent with the `pam-d2` w
         id: "pam",
         default: true,
         name: "Pam",
-        workspace: "~/src/pam-d2/agent",
+        workspace: "<path-to-repo>/agent",
         model: {
           primary: "anthropic/claude-opus-4-6",
           fallbacks: ["anthropic/claude-sonnet-4-6"]
@@ -636,7 +636,7 @@ Pam is registered in `~/.openclaw/openclaw.json` as an agent with the `pam-d2` w
 The `pam-d2` repository has two distinct areas:
 
 - **Root level** — project files for humans and tooling (`PRD.md`, `CLAUDE.md`, `.gitignore`).
-- **`agent/`** — Pam's OpenClaw workspace. OpenClaw is configured to use this subdirectory as the workspace root (`~/src/pam-d2/agent`). All files here are injected into Pam's model context at runtime.
+- **`agent/`** — Pam's OpenClaw workspace. OpenClaw is configured to use this subdirectory as the workspace root. All files here are injected into Pam's model context at runtime.
 
 ```
 pam-d2/

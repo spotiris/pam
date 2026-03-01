@@ -136,7 +136,9 @@ If the notion skill cannot create databases (tool not available):
 Tell the user: "I'm not able to create the Notion databases directly. Please
 run this command in your terminal, then let me know when it's done:
 
-  NOTION_API_KEY=<your-key> NOTION_PARENT_PAGE_ID=<page-id> node ~/src/pam-d2/scripts/setup-notion.js"
+  NOTION_API_KEY=<your-key> NOTION_PARENT_PAGE_ID=<page-id> node scripts/setup-notion.js
+
+(Run this from the root of the pam repository.)"
 
 Wait for the user to confirm before continuing.
 

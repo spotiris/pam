@@ -103,7 +103,7 @@ pam-d2/
 
 ### How OpenClaw uses the agent/ directory
 
-OpenClaw is configured to use `~/src/pam-d2/agent` as Pam's workspace. At the start of every session it injects `agent/AGENTS.md`, `agent/SOUL.md`, `agent/USER.md`, and `agent/MEMORY.md` into Pam's context. Skills in `agent/skills/` are loaded as callable capabilities.
+OpenClaw is configured to use `agent/` as Pam's workspace root. At the start of every session it injects `agent/AGENTS.md`, `agent/SOUL.md`, `agent/USER.md`, and `agent/MEMORY.md` into Pam's context. Skills in `agent/skills/` are loaded as callable capabilities.
 
 ### Key agent/ files and what they do
 
