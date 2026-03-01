@@ -3,6 +3,11 @@
 Run these steps in order every time the OpenClaw gateway restarts.
 Complete every step before entering normal operation.
 
+**First boot:** If `BOOTSTRAP.md` exists in the workspace, OpenClaw will inject
+it into the current session. In that case, do not run this checklist — the
+bootstrap process handles its own setup sequence. Run this checklist on all
+subsequent boots once `BOOTSTRAP.md` has been deleted.
+
 If any step fails: log the failure to today's daily memory file with a timestamp
 and a description of what went wrong, then send a Telegram alert to the user.
 Do not silently swallow errors.

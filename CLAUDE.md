@@ -17,15 +17,24 @@ Full design spec: `PRD.md`. OpenClaw docs: https://docs.openclaw.ai (full index:
 
 When the user asks for a significant change to the requirements of the project, ensure that the change is reflected in the PRD.
 
-## Setup Script
+## First-Run Setup
 
-Run once before first use to create Pam's 3 Notion databases (Projects, Tasks, Email Cache) and seed the General project:
+On first boot, Pam runs `agent/BOOTSTRAP.md` — a guided interactive setup via
+Telegram that collects the user profile, creates the Notion databases, and
+connects Gmail. No manual steps needed beyond setting secrets first.
 
+**Pre-bootstrap (must be done before starting the gateway):**
+```bash
+openclaw secrets set NOTION_API_KEY <token>
+openclaw secrets set TELEGRAM_BOT_TOKEN <token>
+# plus gog OAuth credentials (see gog skill docs)
+```
+
+**Fallback — CLI setup for Notion databases** (if Pam can't create them directly):
 ```bash
 NOTION_API_KEY=secret_xxx NOTION_PARENT_PAGE_ID=abc123 node scripts/setup-notion.js
 ```
-
-Requires Node.js 22+ (same as OpenClaw). No npm dependencies. See script header for how to find the parent page ID.
+Requires Node.js 22+. No npm dependencies. See script header for how to find the parent page ID.
 
 ## OpenClaw Workspace Commands
 

@@ -1,6 +1,6 @@
 # Product Requirements Document: Pam — Personal Assistant Manager
 
-**Version:** 0.2-draft
+**Version:** 0.3-draft
 **Status:** Draft
 **Owner:** Steven
 **Last Updated:** 2026-03-01
@@ -461,6 +461,7 @@ Thread replies that arrive in a thread already linked to a Responsibility in the
 | `knowledge/` | One `.md` file per Knowledge entry; slugified filenames; plain metadata header lines |
 | `skills/REGISTRY.md` | Installed skills registry — markdown table of all active, draft, and deprecated skills |
 | `state/gmail.json` | Gmail sync state: historyId, watchExpiry, lastSync, status (gitignored) |
+| `BOOTSTRAP.md` | One-time first-run setup ritual — collects user profile, creates Notion databases, connects Gmail. Deleted by Pam on completion. |
 
 ### 8.6 Cron Schedule
 
@@ -472,6 +473,21 @@ Thread replies that arrive in a thread already linked to a Responsibility in the
 | `pam-gmail-renew` | `0 0 */6 * *` (every 6 days) | Renew Gmail watch |
 
 All cron jobs run in the user's local timezone (configured in `openclaw.json`).
+
+### 8.7 First-Run Bootstrap
+
+On first boot, OpenClaw detects `BOOTSTRAP.md` in the workspace and injects it into the session. Pam then guides the user through initial configuration via Telegram, one question at a time:
+
+1. **Welcome** — introduces herself and explains the setup process
+2. **User profile** — collects name, timezone, working hours, DND preferences, communication style, financial thresholds, and key contacts; writes answers to `USER.md`
+3. **Notion workspace** — verifies `NOTION_API_KEY` is set, checks for existing databases, then creates the three databases (Projects, Tasks, Email Cache) and seeds the General project entry via the notion skill. Falls back to guiding the user to run `scripts/setup-notion.js` if the skill cannot create databases directly.
+4. **Gmail connection** — checks whether `gog` is configured and guides the user to run `openclaw webhooks gmail setup` if not
+5. **First Responsibility** (optional) — offers to create the user's first standing instruction
+6. **Completion** — confirms setup is done, sets expectations for briefing cadences, deletes `BOOTSTRAP.md`
+
+Bootstrap is resumable: Pam logs progress to her daily memory file at each step, so an interrupted session can pick up where it left off. `BOOTSTRAP.md` is only deleted when all steps are successfully completed.
+
+The `scripts/setup-notion.js` CLI tool remains available for users who prefer to create Notion databases before first boot, or as a fallback if bootstrap encounters issues with the notion skill.
 
 ---
 
@@ -629,10 +645,14 @@ pam-d2/
 ├── README.md
 ├── .gitignore
 │
+├── scripts/
+│   └── setup-notion.js               # Fallback CLI tool for Notion database creation
+│
 └── agent/                            # Pam's OpenClaw workspace root
     ├── AGENTS.md                     # Core operational rules
     ├── SOUL.md                       # Persona, values, and boundaries
     ├── IDENTITY.md                   # name: Pam, emoji: 📋
+    ├── BOOTSTRAP.md                  # One-time first-run setup (deleted on completion)
     ├── USER.md                       # User profile (fill in before first run)
     ├── TOOLS.md                      # Tool usage conventions
     ├── HEARTBEAT.md                  # Briefing formats and health checklists
@@ -702,4 +722,4 @@ All cron schedules reference the user's timezone. OpenClaw's timezone configurat
 
 ---
 
-*End of PRD v0.2-draft*
+*End of PRD v0.3-draft*
